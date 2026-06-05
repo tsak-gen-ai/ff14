@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>矢印当てゲーム</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #1a1a2e;
+  color: #eee;
+  font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  user-select: none;
+}
+h1 {
+  font-size: 1.6rem;
+  margin-bottom: 12px;
+  color: #e94560;
+  text-shadow: 0 0 10px rgba(233,69,96,0.5);
+}
+#question-area {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 10px;
+  min-height: 80px;
+}
+.arrow-pair {
+  display: flex;
+  gap: 6px;
+  background: rgba(255,255,255,0.07);
+  padding: 12px 22px;
+  border-radius: 12px;
+  border: 2px solid #e94560;
+}
+.arrow-item {
+  font-size: 2.8rem;
+  font-weight: bold;
+  color: #fff;
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #16213e;
+  border-radius: 10px;
+  border: 2px solid #0f3460;
+}
+#timer-display {
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #e94560;
+  text-align: center;
+  min-width: 120px;
+}
+.timer-bar-container {
+  width: 120px;
+  height: 8px;
+  background: #333;
+  border-radius: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.timer-bar {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.1s linear, background 0.3s;
+  background: #00e676;
+}
+#message {
+  font-size: 1.1rem;
+  margin-bottom: 12px;
+  min-height: 28px;
+  color: #aaa;
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(5, 80px);
+  grid-template-rows: repeat(5, 80px);
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.cell {
+  width: 80px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  font-weight: bold;
+  border-radius: 8px;
+  cursor: default;
+  transition: transform 0.15s, box-shadow 0.15s;
+  position: relative;
+}
+.cell.blocked {
+  background: #222 !important;
+  color: transparent;
+  cursor: default;
+}
+.cell.arrow-cell {
+  background: #eee;
+  color: transparent;
+  cursor: pointer;
+  border: 2px solid #ccc;
+}
+.cell.arrow-cell:hover:not(.revealed) {
+  transform: scale(1.06);
+  box-shadow: 0 0 12px rgba(233,69,96,0.5);
+  border-color: #e94560;
+}
+.cell.revealed {
+  cursor: default;
+}
+.cell.revealed.correct {
+  background: #1565c0 !important;
+  color: #fff !important;
+  border-color: #42a5f5 !important;
+  box-shadow: 0 0 14px rgba(21,101,192,0.7);
+}
+.cell.revealed.wrong {
+  background: #e65100 !important;
+  color: #fff !important;
+  border-color: #ff8a65 !important;
+  box-shadow: 0 0 14px rgba(230,81,0,0.6);
+}
+#start-btn {
+  margin-bottom: 16px;
+  padding: 12px 36px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #fff;
+  background: #e94560;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+#start-btn:hover {
+  background: #ff6b81;
+  transform: scale(1.04);
+}
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<h1>🎯 矢印当てゲーム</h1>
+<button id="start-btn">ゲームスタート</button>
+
+<div id="game-area" class="hidden">
+  <div id="question-area">
+    <div class="arrow-pair" id="arrow-pair"></div>
+    <div id="timer-display">
+      <div id="timer-text">10</div>
+      <div class="timer-bar-container">
+        <div class="timer-bar" id="timer-bar"></div>
+      </div>
+    </div>
+  </div>
+  <div id="message">選択してください</div>
+  <div id="grid"></div>
+</div>
+
+<script>
+const ARROW_PAIRS = ["↑→", "→↓", "↓←", "←↑", "↑↑", "→→", "↓↓", "←←"];
+
+const GRID_LAYOUT = [
+  ["→", "→", null, "→", "↓"],
+  ["↑", "←", null, "↑", "↓"],
+  [null, null, null, null, null],
+  ["↑", "↓", null, "→", "↓"],
+  ["↑", "←", null, "←", "←"]
+];
+
+const CELL_COLORS = [
+  ["blue", "blue", "white", "orange", "blue"],
+  ["orange", "orange", "white", "orange", "blue"],
+  ["white", "white", "white", "white", "white"],
+  ["blue", "orange", "white", "orange", "orange"],
+  ["blue", "orange", "white", "blue", "blue"]
+];
+
+let previousPair = ""; // 前回出題したペアを保持
+let timeLimit = 10;
+let timeLeft = 10;
+let timerInterval = null;
+let selectedCount = 0;
+let gameActive = false;
+let waiting = false;
+
+const arrowPairEl = document.getElementById("arrow-pair");
+const timerTextEl = document.getElementById("timer-text");
+const timerBarEl = document.getElementById("timer-bar");
+const messageEl = document.getElementById("message");
+const gridEl = document.getElementById("grid");
+const startBtn = document.getElementById("start-btn");
+const gameArea = document.getElementById("game-area");
+
+function buildGrid() {
+  gridEl.innerHTML = "";
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+
+      if (CELL_COLORS[r][c] === "white") {
+        cell.classList.add("blocked");
+        cell.textContent = "□";
+      } else {
+        cell.classList.add("arrow-cell");
+        cell.textContent = "";
+        cell.dataset.correct = CELL_COLORS[r][c] === "blue" ? "true" : "false";
+        cell.dataset.arrow = GRID_LAYOUT[r][c];
+      }
+
+      cell.addEventListener("click", () => handleCellClick(cell, r, c));
+      gridEl.appendChild(cell);
+    }
+  }
+}
+
+function handleCellClick(cell, r, c) {
+  if (!gameActive || waiting) return;
+  if (cell.classList.contains("revealed") || cell.classList.contains("blocked")) return;
+
+  const isCorrect = cell.dataset.correct === "true";
+  const arrow = cell.dataset.arrow;
+
+  cell.textContent = arrow;
+  cell.classList.add("revealed");
+
+  if (isCorrect) {
+    cell.classList.add("correct");
+  } else {
+    cell.classList.add("wrong");
+  }
+
+  selectedCount++;
+  if (selectedCount >= 2) {
+    endRound(false);
+  }
+}
+
+function startTimer() {
+  timeLeft = timeLimit;
+  updateTimerDisplay();
+  timerInterval = setInterval(() => {
+    timeLeft -= 0.1;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      updateTimerDisplay();
+      clearInterval(timerInterval);
+      timerInterval = null;
+      endRound(true);
+    }
+    updateTimerDisplay();
+  }, 100);
+}
+
+function updateTimerDisplay() {
+  const pct = (timeLeft / timeLimit) * 100;
+  timerBarEl.style.width = pct + "%";
+  timerTextEl.textContent = Math.ceil(timeLeft);
+
+  if (pct > 50) {
+    timerBarEl.style.background = "#00e676";
+  } else if (pct > 25) {
+    timerBarEl.style.background = "#ffca28";
+  } else {
+    timerBarEl.style.background = "#e94560";
+  }
+}
+
+function showQuestion() {
+  selectedCount = 0;
+  waiting = false;
+
+  // 連続同じ出題を回避するための重複チェック
+  let currentPair;
+  do {
+    currentPair = ARROW_PAIRS[Math.floor(Math.random() * ARROW_PAIRS.length)];
+  } while (currentPair === previousPair);
+  previousPair = currentPair;
+
+  arrowPairEl.innerHTML = "";
+  for (let i = 0; i < 2; i++) {
+    const div = document.createElement("div");
+    div.className = "arrow-item";
+    div.textContent = currentPair[i];
+    arrowPairEl.appendChild(div);
+  }
+
+  messageEl.textContent = `「${currentPair}」の正解パネルを2箇所選択してください`;
+
+  buildGrid();
+  gameActive = true;
+  startTimer();
+}
+
+function endRound(timedOut) {
+  gameActive = false;
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+
+  const cells = gridEl.querySelectorAll(".cell");
+  cells.forEach(cell => {
+    const r = parseInt(cell.dataset.r);
+    const c = parseInt(cell.dataset.c);
+    const isCorrect = CELL_COLORS[r][c] === "blue";
+
+    if (!cell.classList.contains("revealed") && !cell.classList.contains("blocked")) {
+      cell.textContent = GRID_LAYOUT[r][c];
+      cell.classList.add("revealed");
+      if (isCorrect) {
+        cell.classList.add("correct");
+      } else {
+        cell.classList.add("wrong");
+      }
+    }
+  });
+
+  if (timedOut) {
+    messageEl.textContent = "⏰ 時間切れ！";
+  }
+
+  waiting = true;
+  setTimeout(() => {
+    showQuestion();
+  }, 3000);
+}
+
+startBtn.addEventListener("click", () => {
+  startBtn.classList.add("hidden");
+  gameArea.classList.remove("hidden");
+  showQuestion();
+});
+</script>
+</body>
+</html>
+
