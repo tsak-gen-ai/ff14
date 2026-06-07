@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>記号表示システム</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a12;
+    color: #fff;
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+  }
+
+  #center-area {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  #symbol-display {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #symbol-display.active { opacity: 1; }
+
+  .symbol {
+    color: #ff8c00;
+    line-height: 1;
+  }
+  .symbol.v { font-size: 140px; }
+  .symbol.c { font-size: 180px; }
+  .symbol.n { font-size: 140px; font-weight: 900; }
+
+  /* Glow effect container */
+  #glow-container {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .glow-ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 140, 0, 0.6);
+    opacity: 0;
+  }
+
+  .glow-ring.flash {
+    animation: ringExpand 1.2s ease-out forwards;
+  }
+
+  @keyframes ringExpand {
+    0% { width: 0; height: 0; opacity: 1; border-width: 4px; }
+    100% { width: 600px; height: 600px; opacity: 0; border-width: 1px; }
+  }
+
+  .glow-core {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 0; height: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,140,0,0.8) 0%, rgba(255,100,0,0.3) 30%, transparent 70%);
+    opacity: 0;
+  }
+
+  .glow-core.flash {
+    animation: corePulse 1s ease-out forwards;
+  }
+
+  @keyframes corePulse {
+    0% { width: 0; height: 0; opacity: 1; }
+    50% { opacity: 0.6; }
+    100% { width: 400px; height: 400px; opacity: 0; }
+  }
+
+  .glow-particle {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #ff8c00;
+    opacity: 0;
+    box-shadow: 0 0 8px 3px rgba(255,140,0,0.6);
+  }
+
+  .glow-particle.flash {
+    animation: particleFly 1.2s ease-out forwards;
+  }
+
+  @keyframes particleFly {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0); }
+  }
+
+  .glow-cross {
+    position: absolute;
+    top: 50%; left: 50%;
+    opacity: 0;
+  }
+
+  .glow-cross.flash {
+    animation: crossFlash 0.8s ease-out forwards;
+  }
+
+  @keyframes crossFlash {
+    0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+    50% { opacity: 0.5; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+  }
+
+  .glow-cross::before, .glow-cross::after {
+    content: '';
+    position: absolute;
+    background: rgba(255, 140, 0, 0.8);
+    border-radius: 2px;
+  }
+
+  .glow-cross::before { width: 2px; height: 120px; top: -60px; left: -1px; }
+  .glow-cross::after { width: 120px; height: 2px; top: -1px; left: -60px; }
+
+  #top-right {
+    position: fixed;
+    top: 20px; right: 20px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  .panel {
+    background: rgba(20, 20, 35, 0.85);
+    border: 1px solid rgba(255, 140, 0, 0.3);
+    border-radius: 10px;
+    padding: 12px 18px;
+    min-width: 200px;
+    backdrop-filter: blur(5px);
+  }
+
+  .panel-label {
+    font-size: 13px;
+    color: rgba(255, 140, 0, 0.7);
+    margin-bottom: 6px;
+    letter-spacing: 1px;
+  }
+
+  .panel-value {
+    font-size: 22px;
+    font-weight: bold;
+    color: #ff8c00;
+  }
+
+  .magic-name {
+    font-size: 16px;
+    color: #ff6a00;
+    font-weight: bold;
+    margin-bottom: 4px;
+    text-shadow: 0 0 10px rgba(255,106,0,0.5);
+  }
+
+  .bar-container {
+    width: 100%;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.05s linear;
+  }
+
+  #progress-bar .bar-fill { background: linear-gradient(90deg, #ff8c00, #ffaa33); }
+  #magic-bar .bar-fill { background: linear-gradient(90deg, #cc44ff, #ff44aa); }
+
+  #reset-btn {
+    position: fixed;
+    bottom: 30px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    padding: 14px 40px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #0a0a12;
+    background: linear-gradient(135deg, #ff8c00, #ffaa33);
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 0 20px rgba(255,140,0,0.3);
+    transition: all 0.3s;
+  }
+  #reset-btn:hover {
+    box-shadow: 0 0 35px rgba(255,140,0,0.6);
+    transform: translateX(-50%) scale(1.05);
+  }
+
+  #round-complete-msg {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    color: rgba(255,140,0,0.6);
+    letter-spacing: 4px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #round-complete-msg.show { animation: msgFade 2s ease-out forwards; }
+  @keyframes msgFade { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  #status-text {
+    position: fixed;
+    bottom: 80px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 14px;
+    color: rgba(255,255,255,0.25);
+    letter-spacing: 2px;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<div id="center-area">
+  <div id="symbol-display">
+    <div class="symbol" id="sym1"></div>
+    <div class="symbol" id="sym2"></div>
+  </div>
+</div>
+
+<div id="glow-container"></div>
+
+<div id="top-right">
+  <div class="panel" id="progress-bar">
+    <div class="panel-label">ROUND</div>
+    <div class="panel-value" id="round-num">—</div>
+    <div class="bar-container"><div class="bar-fill" id="round-bar" style="width:0%"></div></div>
+  </div>
+  <div class="panel" id="magic-bar" style="display:none;">
+    <div class="panel-label">MAGIC CHANT</div>
+    <div class="magic-name" id="magic-name"></div>
+    <div class="bar-container"><div class="bar-fill" id="magic-fill" style="width:0%"></div></div>
+  </div>
+</div>
+
+<div id="round-complete-msg"></div>
+<div id="status-text">SYSTEM READY</div>
+<button id="reset-btn" onclick="resetAll()">⟳ RESET</button>
+
+<script>
+const SYMBOLS = {
+  v: { char: '▼', cls: 'v' },
+  c: { char: '●', cls: 'c' },
+  n: { char: '※', cls: 'n' }
+};
+
+const MAGIC_POOL_ODD = ['未来の終焉', '過去の終焉'];
+
+const ROUND_DEFS = [
+  { type: 'group', groups: ['v','v','v','n'], pickGroup: true },
+  { type: 'pool',  pool: ['v','v','c','c'] },
+  { type: 'pool',  pool: ['v','c','n','n'] },
+  { type: 'pool',  pool: ['v','v','c','c'] },
+  { type: 'pool',  pool: ['v','c','n','n'] },
+  { type: 'pool',  pool: ['v','v','c','c'] },
+  { type: 'pool',  pool: ['v','c','n','n'] },
+  { type: 'none' }
+];
+
+let state = {
+  running: false,
+  startTime: 0,
+  elapsed: 0,
+  currentRound: 0,
+  magicChantCount: 0,
+  lastMagicChantTime: -1,
+  symbolDisplay: { active: false, round: -1 },
+  magicDisplay: { active: false, startTime: 0 },
+  animFrameId: null,
+  round8Completed: false
+};
+
+function pickFromPool(pool) {
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  return [shuffled[0], shuffled[1]];
+}
+
+function selectSymbolsForRound(roundIndex) {
+  const def = ROUND_DEFS[roundIndex];
+  if (def.type === 'none') return null;
+  if (def.type === 'group') {
+    const groupA = ['v','v','v','n'];
+    const groupB = ['c','c','c','n'];
+    const chosenGroup = Math.random() < 0.5 ? groupA : groupB;
+    return pickFromPool(chosenGroup);
+  }
+  return pickFromPool(def.pool);
+}
+
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${sec.toString().padStart(2,'0')}`;
+}
+
+function triggerGlow() {
+  const container = document.getElementById('glow-container');
+  container.innerHTML = '';
+
+  const core = document.createElement('div');
+  core.className = 'glow-core flash';
+  container.appendChild(core);
+
+  for (let i = 0; i < 5; i++) {
+    const ring = document.createElement('div');
+    ring.className = 'glow-ring flash';
+    ring.style.animationDelay = (i * 0.12) + 's';
+    ring.style.borderColor = `rgba(255, ${140 - i * 15}, 0, ${0.6 - i * 0.08})`;
+    container.appendChild(ring);
+  }
+
+  const particleCount = 30;
+  for (let i = 0; i < particleCount; i++) {
+    const p = document.createElement('div');
+    p.className = 'glow-particle flash';
+    const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.5;
+    const dist = 150 + Math.random() * 250;
+    const tx = Math.cos(angle) * dist;
+    const ty = Math.sin(angle) * dist;
+    p.style.setProperty('--tx', tx + 'px');
+    p.style.setProperty('--ty', ty + 'px');
+    p.style.animationDelay = (Math.random() * 0.15) + 's';
+    p.style.width = (3 + Math.random() * 5) + 'px';
+    p.style.height = p.style.width;
+    p.style.boxShadow = `0 0 ${4 + Math.random() * 6}px 2px rgba(255,140,0,${0.4 + Math.random() * 0.4})`;
+    container.appendChild(p);
+  }
+
+  for (let i = 0; i < 3; i++) {
+    const cross = document.createElement('div');
+    cross.className = 'glow-cross flash';
+    cross.style.animationDelay = (i * 0.15) + 's';
+    cross.style.width = (80 + i * 40) + 'px';
+    cross.style.height = cross.style.width;
+    container.appendChild(cross);
+  }
+
+  const flashOverlay = document.createElement('div');
+  flashOverlay.style.cssText = `
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: radial-gradient(circle at 50% 50%, rgba(255,140,0,0.15) 0%, transparent 60%);
+    pointer-events: none; z-index: 4; opacity: 1;
+    animation: overlayFade 0.6s ease-out forwards;
+  `;
+  document.body.appendChild(flashOverlay);
+  setTimeout(() => flashOverlay.remove(), 700);
+
+  if (!document.getElementById('overlay-anim-style')) {
+    const style = document.createElement('style');
+    style.id = 'overlay-anim-style';
+    style.textContent = `@keyframes overlayFade { 0% { opacity: 1; } 100% { opacity: 0; } }`;
+    document.head.appendChild(style);
+  }
+}
+
+function showRoundComplete() {
+  const msg = document.getElementById('round-complete-msg');
+  msg.textContent = 'ROUND ' + (state.currentRound + 1) + ' COMPLETE';
+  msg.classList.remove('show');
+  void msg.offsetWidth;
+  msg.classList.add('show');
+}
+
+function updateDisplay() {
+  const now = performance.now();
+  const elapsed = now - state.startTime;
+  state.elapsed = elapsed;
+
+  const roundDuration = 10000;
+  const currentRound = Math.min(Math.floor(elapsed / roundDuration), 7);
+  const roundElapsed = elapsed % roundDuration;
+  const roundProgress = Math.min(roundElapsed / roundDuration, 1);
+
+  const symDisplayEl = document.getElementById('symbol-display');
+  const sym1 = document.getElementById('sym1');
+  const sym2 = document.getElementById('sym2');
+
+  if (roundElapsed < 5000 && currentRound < 8) {
+    if (!state.symbolDisplay.active || state.symbolDisplay.round !== currentRound) {
+      state.symbolDisplay.active = true;
+      state.symbolDisplay.round = currentRound;
+      
+      // ★ 1回目の表示時はエフェクトをスキップ
+      if (currentRound > 0) {
+        triggerGlow();
+      }
+
+      if (currentRound < 8) {
+        const symbols = selectSymbolsForRound(currentRound);
+        if (symbols) {
+          sym1.textContent = SYMBOLS[symbols[0]].char;
+          sym1.className = 'symbol ' + SYMBOLS[symbols[0]].cls;
+          sym2.textContent = SYMBOLS[symbols[1]].char;
+          sym2.className = 'symbol ' + SYMBOLS[symbols[1]].cls;
+          symDisplayEl.classList.add('active');
+        } else {
+          symDisplayEl.classList.remove('active');
+        }
+      }
+    }
+  } else {
+    if (state.symbolDisplay.active) {
+      state.symbolDisplay.active = false;
+      symDisplayEl.classList.remove('active');
+    }
+  }
+
+  const roundNumEl = document.getElementById('round-num');
+  roundNumEl.textContent = currentRound < 7 ? (currentRound + 1) + ' / 8' : '8 / 8';
+
+  const roundBar = document.getElementById('round-bar');
+  if (state.round8Completed) {
+    roundBar.style.width = '100%';
+  } else {
+    roundBar.style.width = (roundProgress * 100) + '%';
+  }
+
+  const magicStartTime = 15000;
+  if (elapsed >= magicStartTime) {
+    const timeSinceMagicStart = elapsed - magicStartTime;
+    const currentChantIndex = Math.floor(timeSinceMagicStart / 10000);
+
+    if (currentChantIndex !== state.lastMagicChantTime && currentChantIndex < 8) {
+      state.lastMagicChantTime = currentChantIndex;
+      state.magicChantCount++;
+      state.magicDisplay.active = true;
+      state.magicDisplay.startTime = now;
+
+      const isOddChant = (currentChantIndex + 1) % 2 === 1;
+      let magicName;
+      if (isOddChant) {
+        magicName = MAGIC_POOL_ODD[Math.floor(Math.random() * MAGIC_POOL_ODD.length)];
+      } else {
+        magicName = '消滅の脚';
+      }
+
+      document.getElementById('magic-name').textContent = magicName;
+      document.getElementById('magic-bar').style.display = 'block';
+    }
+  }
+
+  if (state.magicDisplay.active) {
+    const magicElapsed = now - state.magicDisplay.startTime;
+    const magicProgress = Math.min(magicElapsed / 5000, 1);
+    document.getElementById('magic-fill').style.width = (magicProgress * 100) + '%';
+
+    if (magicProgress >= 1) {
+      state.magicDisplay.active = false;
+      document.getElementById('magic-bar').style.display = 'none';
+    }
+  }
+
+  if (currentRound < 7) {
+    document.getElementById('status-text').textContent = 'RUNNING — ' + formatTime(elapsed);
+  } else if (state.round8Completed) {
+    document.getElementById('status-text').textContent = 'ALL COMPLETE — PRESS RESET';
+  } else {
+    document.getElementById('status-text').textContent = 'FINAL ROUND — ' + formatTime(elapsed);
+  }
+
+  if (currentRound === 7 && roundProgress >= 0.99 && !state.round8Completed) {
+    state.round8Completed = true;
+  }
+
+  state.currentRound = currentRound;
+  state.animFrameId = requestAnimationFrame(updateDisplay);
+}
+
+function resetAll() {
+  if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+
+  document.getElementById('symbol-display').classList.remove('active');
+  document.getElementById('magic-bar').style.display = 'none';
+  document.getElementById('round-num').textContent = '—';
+  document.getElementById('round-bar').style.width = '0%';
+  document.getElementById('magic-fill').style.width = '0%';
+  document.getElementById('status-text').textContent = 'SYSTEM READY';
+  document.getElementById('glow-container').innerHTML = '';
+
+  state.running = true;
+  state.startTime = performance.now();
+  state.elapsed = 0;
+  state.currentRound = 0;
+  state.magicChantCount = 0;
+  state.lastMagicChantTime = -1;
+  state.symbolDisplay = { active: false, round: -1 };
+  state.magicDisplay = { active: false, startTime: 0 };
+  state.round8Completed = false;
+
+  state.animFrameId = requestAnimationFrame(updateDisplay);
+}
+
+window.addEventListener('load', () => {
+  resetAll();
+});
+</script>
+</body>
+</html>
+
